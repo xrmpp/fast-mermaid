@@ -19,7 +19,7 @@ select:disabled{opacity:.5;cursor:default}
 .grow{flex:1}
 #pct{color:var(--mute);min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
 #live{color:#2da44e;font-size:12px;margin-right:6px;display:none}
-#stage{position:fixed;inset:44px 0 0 0;overflow:hidden;cursor:grab;touch-action:none}
+#stage{position:fixed;inset:44px 0 0 0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 #stage.drag{cursor:grabbing}
 #canvas{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 1px 3px #0001,0 4px 16px #0000000d;border-radius:4px}
 #canvas svg{display:block;max-width:none!important}
@@ -200,7 +200,7 @@ st.addEventListener('wheel',e=>{e.preventDefault();const r=st.getBoundingClientR
   else{x-=e.deltaX;y-=e.deltaY;draw();} // touchpad two-finger scroll pans
 },{passive:false});
 let drag=null,miniDrag=false;
-st.addEventListener('pointerdown',e=>{if(e.button)return;drag={sx:e.clientX,sy:e.clientY,ox:x,oy:y,moved:false,t:e.target};st.setPointerCapture(e.pointerId);st.classList.add('drag');});
+st.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();drag={sx:e.clientX,sy:e.clientY,ox:x,oy:y,moved:false,t:e.target};st.setPointerCapture(e.pointerId);st.classList.add('drag');});
 st.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;if(drag.moved){x=drag.ox+dx;y=drag.oy+dy;draw();}});
 st.addEventListener('pointerup',()=>{if(drag&&!drag.moved)clickNode(drag.t);drag=null;st.classList.remove('drag');});
 st.addEventListener('dblclick',e=>{if(e.target.closest('g.node'))return;const r=st.getBoundingClientRect();zoomAt(2,e.clientX-r.left,e.clientY-r.top);});
@@ -346,11 +346,29 @@ $('svg').onclick=()=>{
 };
 
 // ---------------------------------------------------------------- startup
+async function decodeZ(z){
+  const b64=z.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(z.length/4)*4,'=');
+  const bin=atob(b64),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
 addEventListener('hashchange',()=>location.reload()); // our own replaceState never fires this; only manual edits / pasted links do
 (async()=>{
   const p=new URLSearchParams(location.hash.slice(1));const v=p.get('v');
   let sel=null;if(v&&v!='all'){const k=v.indexOf(':');sel={kind:v.slice(0,k),id:v.slice(k+1)};}
   if(p.has('example')){docs=blocksOf('就诊流程示例.mmd',EXAMPLE);docs[0].isExample=true;await loadDoc(0,sel);return;}
+  const z=p.get('z'),raw=p.get('code');
+  if(z||raw!=null){
+    try{
+      const src=z?await decodeZ(z):raw,name=p.get('name')||'diagram';
+      let saved=[];try{const old=JSON.parse(localStorage.getItem('fast-mermaid')||'[]');if(Array.isArray(old))saved=old;}catch(e){}
+      const items=blocksOf(name+'.mmd',src);
+      if(items.length){
+        for(const it of items.reverse()){const idx=saved.findIndex(d=>d.name==it.name);if(idx>=0)saved.splice(idx,1);saved.unshift({name:it.name,src:it.src});}
+        docs=saved;remember();await loadDoc(0,sel);return;
+      }
+    }catch(err){toast(T.parseErr+': '+(err.message||err));}
+  }
   try{const saved=JSON.parse(localStorage.getItem('fast-mermaid')||'null');if(saved&&saved.length){docs=saved;await loadDoc(0,sel);return;}}catch(e){}
   setUI(false);
 })();
