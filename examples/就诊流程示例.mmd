@@ -1,0 +1,79 @@
+flowchart LR
+  P([患者到院]) --> Q{提前预约了吗?}
+  Q -->|约了| SIGN[自助机签到]
+  Q -->|没约| REG
+
+  subgraph Front["挂号服务台"]
+    direction LR
+    REG[人工挂号]
+    CARD[办就诊卡]
+  end
+  REG --> CARD
+  CARD --> SIGN
+
+  subgraph Clinic["门诊"]
+    subgraph Triage["分诊台"]
+      TRI[量体温 / 问症状]
+      FEVER{发热?}
+    end
+    subgraph Room["诊室"]
+      DOC[医生问诊]
+      DX{要做检查吗?}
+      RX[开处方]
+    end
+  end
+  SIGN --> TRI
+  TRI --> FEVER
+  FEVER -->|是| FC[[转发热门诊]]
+  FEVER -->|否| DOC
+  DOC --> DX
+  DX -->|不用| RX
+  DX -->|要| PAY1
+
+  subgraph Cashier["收费处"]
+    PAY1[缴检查费]
+    PAY2[缴药费]
+    INS{用医保?}
+    MI[医保结算]
+    SELF[自费支付]
+  end
+  RX --> PAY2
+  PAY2 --> INS
+  INS -->|是| MI
+  INS -->|否| SELF
+
+  subgraph Exam["检查科室"]
+    direction LR
+    LAB[抽血化验]
+    IMG[拍片 / B 超]
+    RPT[出报告]
+  end
+  PAY1 --> LAB
+  PAY1 --> IMG
+  LAB --> RPT
+  IMG --> RPT
+  RPT -.->|报告回传| DOC
+
+  subgraph Pharmacy["药房"]
+    MED[配药]
+    CHK[药师核对]
+    OUT([取药离院])
+  end
+  MI --> MED
+  SELF --> MED
+  MED --> CHK
+  CHK --> OUT
+
+  subgraph Follow["随访"]
+    direction LR
+    SMS[短信提醒复诊]
+    TEL[护士电话回访]
+  end
+  OUT -.-> SMS
+  OUT -.-> TEL
+  TEL -.->|病情加重| P
+
+  classDef endpoint fill:#fff4e5,stroke:#e8a23a
+  classDef decision fill:#eef6ff,stroke:#4a8fd8
+  class P,OUT,FC endpoint
+  class Q,FEVER,DX,INS decision

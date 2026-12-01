@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fast-mermaid</title>
+<style>
+:root{--fg:#1f2328;--mute:#8b949e;--line:#e6e8eb;--bg:#f6f7f9;--hover:#eef0f3;--accent:#d33}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.4 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--fg);background:var(--bg)}
+button,select{font:inherit;color:inherit;background:none;border:0;border-radius:6px;padding:5px 9px;cursor:pointer}
+button:hover,select:hover{background:var(--hover)}
+button:disabled{color:#c4c8cc;cursor:default;background:none}
+select{max-width:300px;appearance:none;padding-right:22px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b949e' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 7px center}
+select:disabled{opacity:.5;cursor:default}
+#bar{position:fixed;inset:0 0 auto 0;height:44px;display:flex;align-items:center;gap:2px;padding:0 10px;background:#fff;border-bottom:1px solid var(--line);z-index:5;white-space:nowrap}
+#brand{font-weight:600;margin-right:10px;letter-spacing:.2px}
+.sep{width:1px;height:18px;background:var(--line);margin:0 6px}
+.grow{flex:1}
+#pct{color:var(--mute);min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+#live{color:#2da44e;font-size:12px;margin-right:6px;display:none}
+#stage{position:fixed;inset:44px 0 0 0;overflow:hidden;cursor:grab;touch-action:none}
+#stage.drag{cursor:grabbing}
+#canvas{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 1px 3px #0001,0 4px 16px #0000000d;border-radius:4px}
+#canvas svg{display:block;max-width:none!important}
+#canvas g.node{cursor:pointer}
+#canvas g.node:hover>*:first-child{filter:drop-shadow(0 0 3px #d3333366)}
+#mini{position:fixed;right:14px;bottom:14px;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 10px #0000001a;z-index:4;cursor:crosshair;overflow:hidden}
+#miniSvg{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+#miniSvg svg{display:block;max-width:none!important}
+#view{position:absolute;border:1.5px solid var(--accent);background:#dd333314;pointer-events:none;border-radius:2px}
+#hint{position:fixed;left:14px;bottom:12px;color:var(--mute);font-size:12px;z-index:4;pointer-events:none}
+#toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);max-width:min(760px,90vw);background:#fff;border:1px solid #f0c2c2;color:#a40e26;border-radius:8px;padding:10px 14px;box-shadow:0 4px 16px #0000001a;z-index:9;white-space:pre-wrap;font:12px/1.5 ui-monospace,Consolas,monospace;display:none;max-height:60vh;overflow:auto}
+#empty{position:fixed;inset:44px 0 0 0;display:flex;align-items:center;justify-content:center;z-index:3}
+#empty .card{text-align:center;max-width:440px;padding:40px}
+#empty h1{font-size:22px;margin:0 0 8px;font-weight:600}
+#empty p{color:var(--mute);margin:0 0 22px}
+#empty .actions{display:flex;gap:8px;justify-content:center}
+#empty .actions button{border:1px solid var(--line);background:#fff;padding:7px 14px}
+#empty .actions button:hover{background:var(--hover)}
+#empty .actions button.primary{background:var(--fg);color:#fff;border-color:var(--fg)}
+#drop{position:fixed;inset:0;background:#ffffffd9;border:2px dashed #9aa4af;z-index:20;display:none;align-items:center;justify-content:center;font-size:18px;color:#57606a}
+#drop.on{display:flex}
+#paste{position:fixed;inset:0;background:#0006;z-index:30;display:none;align-items:center;justify-content:center}
+#paste.on{display:flex}
+#paste .box{background:#fff;border-radius:10px;width:min(720px,92vw);padding:16px;box-shadow:0 10px 40px #0003}
+#paste textarea{width:100%;height:46vh;border:1px solid var(--line);border-radius:6px;padding:10px;font:13px/1.5 ui-monospace,Consolas,monospace;resize:vertical;outline:none}
+#paste .row{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+#paste .row .primary{background:var(--fg);color:#fff}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="bar">
+  <span id="brand">fast-mermaid</span>
+  <select id="docSel" class="hide"></select>
+  <select id="viewSel" class="hide"></select>
+  <button id="back" class="hide" data-t="back"></button>
+  <span class="grow"></span>
+  <span id="live"></span>
+  <span id="pct"></span>
+  <button id="fit" class="hide" data-t="fit"></button>
+  <button id="svg" class="hide" data-t="svg"></button>
+  <span class="sep"></span>
+  <button id="open" data-t="open"></button>
+  <button id="pasteBtn" data-t="paste"></button>
+</div>
+<div id="stage" class="hide"><div id="canvas"></div></div>
+<div id="mini" class="hide"><div id="miniSvg"></div><div id="view"></div></div>
+<div id="hint" class="hide"></div>
+<div id="empty"><div class="card">
+  <h1>fast-mermaid</h1>
+  <p id="emptyText"></p>
+  <div class="actions">
+    <button class="primary" id="open2" data-t="open"></button>
+    <button id="paste2" data-t="paste"></button>
+    <button id="example" data-t="example"></button>
+  </div>
+</div></div>
+<div id="drop"></div>
+<div id="paste"><div class="box">
+  <textarea id="pasteText" spellcheck="false" placeholder="flowchart TB&#10;  A --> B"></textarea>
+  <div class="row"><button id="pasteCancel" data-t="cancel"></button><button id="pasteOk" class="primary" data-t="show"></button></div>
+</div></div>
+<div id="toast"></div>
+<input type="file" id="file" multiple accept=".mmd,.mermaid,.md,.markdown,.txt" class="hide">
+<script src="vendor/mermaid.min.js"></script>
+<script>
+"use strict";
+// ---------------------------------------------------------------- i18n
+const LANG=(navigator.language||'en').toLowerCase().startsWith('zh')?'zh':'en';
+const T={
+ zh:{open:'打开',paste:'粘贴',example:'看示例',back:'← 返回',fit:'适配',svg:'下载 SVG',cancel:'取消',show:'显示',
+  empty:'拖入 .mmd / .md / .mermaid 文件，或者粘贴 Mermaid 代码。大图可以按分组拆开看，单击节点只看它的上下游。',
+  drop:'松开鼠标打开文件',whole:'整张图',focus:'聚焦',outside:'外部',top:'顶层',clickNode:'单击节点：只看它的上下游',
+  hint:'滚轮缩放 · 拖动平移 · 单击节点看上下游 · Esc 返回 · 0 适配',live:'● 已关联文件，保存后自动刷新',
+  noFlow:'这张图不是 flowchart，只能看整张图。',parseErr:'解析失败',renderErr:'渲染失败',genSrc:'生成的源码',noBlock:'没找到 Mermaid 代码。',
+  storage:'浏览器关闭后会记住上次打开的图（只存在本机）。'},
+ en:{open:'Open',paste:'Paste',example:'Example',back:'← Back',fit:'Fit',svg:'Download SVG',cancel:'Cancel',show:'Show',
+  empty:'Drop a .mmd / .md / .mermaid file here, or paste Mermaid code. Split big diagrams by subgraph, click a node to see only its neighbors.',
+  drop:'Drop to open',whole:'Whole diagram',focus:'Focus',outside:'Outside',top:'top level',clickNode:'Click a node: show only its neighbors',
+  hint:'Scroll to zoom · drag to pan · click a node for its neighbors · Esc back · 0 fit',live:'● Watching file, saves reload automatically',
+  noFlow:'Not a flowchart: only the whole diagram can be shown.',parseErr:'Parse error',renderErr:'Render error',genSrc:'Generated source',noBlock:'No Mermaid code found.',
+  storage:''}
+}[LANG];
+document.documentElement.lang=LANG=='zh'?'zh-CN':'en';
+document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T[e.dataset.t]);
+const $=id=>document.getElementById(id);
+$('emptyText').textContent=T.empty;$('drop').textContent=T.drop;$('hint').textContent=T.hint;$('live').textContent=T.live;
+
+const EXAMPLE="flowchart LR\n  P([患者到院]) --> Q{提前预约了吗?}\n  Q -->|约了| SIGN[自助机签到]\n  Q -->|没约| REG\n\n  subgraph Front[\"挂号服务台\"]\n    direction LR\n    REG[人工挂号]\n    CARD[办就诊卡]\n  end\n  REG --> CARD\n  CARD --> SIGN\n\n  subgraph Clinic[\"门诊\"]\n    subgraph Triage[\"分诊台\"]\n      TRI[量体温 / 问症状]\n      FEVER{发热?}\n    end\n    subgraph Room[\"诊室\"]\n      DOC[医生问诊]\n      DX{要做检查吗?}\n      RX[开处方]\n    end\n  end\n  SIGN --> TRI\n  TRI --> FEVER\n  FEVER -->|是| FC[[转发热门诊]]\n  FEVER -->|否| DOC\n  DOC --> DX\n  DX -->|不用| RX\n  DX -->|要| PAY1\n\n  subgraph Cashier[\"收费处\"]\n    PAY1[缴检查费]\n    PAY2[缴药费]\n    INS{用医保?}\n    MI[医保结算]\n    SELF[自费支付]\n  end\n  RX --> PAY2\n  PAY2 --> INS\n  INS -->|是| MI\n  INS -->|否| SELF\n\n  subgraph Exam[\"检查科室\"]\n    direction LR\n    LAB[抽血化验]\n    IMG[拍片 / B 超]\n    RPT[出报告]\n  end\n  PAY1 --> LAB\n  PAY1 --> IMG\n  LAB --> RPT\n  IMG --> RPT\n  RPT -.->|报告回传| DOC\n\n  subgraph Pharmacy[\"药房\"]\n    MED[配药]\n    CHK[药师核对]\n    OUT([取药离院])\n  end\n  MI --> MED\n  SELF --> MED\n  MED --> CHK\n  CHK --> OUT\n\n  subgraph Follow[\"随访\"]\n    direction LR\n    SMS[短信提醒复诊]\n    TEL[护士电话回访]\n  end\n  OUT -.-> SMS\n  OUT -.-> TEL\n  TEL -.->|病情加重| P\n\n  classDef endpoint fill:#fff4e5,stroke:#e8a23a\n  classDef decision fill:#eef6ff,stroke:#4a8fd8\n  class P,OUT,FC endpoint\n  class Q,FEVER,DX,INS decision\n";
+mermaid.initialize({startOnLoad:false,securityLevel:'strict',maxTextSize:1e6,maxEdges:1e4,flowchart:{useMaxWidth:false}});
+
+// ---------------------------------------------------------------- state
+const st=$('stage'),cv=$('canvas'),mini=$('mini'),miniSvg=$('miniSvg'),view=$('view'),docSel=$('docSel'),viewSel=$('viewSel');
+let docs=[],di=0,info=null,cur=null,hist=[],s=1,x=0,y=0,W=1,H=1,mk=1,renderNo=0,watchers=[];
+const MINI_W=200,MINI_H=240;
+
+function toast(msg){const t=$('toast');if(!msg){t.style.display='none';return;}t.textContent=msg;t.style.display='block';}
+$('toast').onclick=()=>toast('');
+
+// ---------------------------------------------------------------- load documents
+function blocksOf(name,text){
+  const re=/^[ \t]*(\`\`\`|~~~)[ \t]*mermaid[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm;const out=[];let m;
+  while((m=re.exec(text)))out.push(m[2]);
+  const base=name.replace(/\.(mmd|mermaid|md|markdown|txt)$/i,'');
+  if(!out.length){if(/\.(md|markdown)$/i.test(name))return[];out.push(text);}
+  return out.map((src,i)=>({name:out.length>1?base+' #'+(i+1):base,src,file:name}));
+}
+async function openTexts(items,keep){ // items: [{name,text,handle?}]
+  const next=[];for(const it of items)next.push(...blocksOf(it.name,it.text));
+  if(!next.length){toast(T.noBlock);return;}
+  const prevName=docs[di]&&docs[di].name,prevSel=cur;
+  docs=next;remember();
+  let idx=keep?Math.max(0,docs.findIndex(d=>d.name==prevName)):0;
+  await loadDoc(idx,keep?prevSel:null,keep);
+}
+function remember(){try{localStorage.setItem('fast-mermaid',JSON.stringify(docs.map(d=>({name:d.name,src:d.src}))));}catch(e){}}
+async function readHandles(handles){
+  stopWatch();const items=[];
+  for(const h of handles){const f=await h.getFile();items.push({name:f.name,text:await f.text()});watchers.push({h,t:f.lastModified});}
+  await openTexts(items);startWatch();
+}
+async function readFiles(files){stopWatch();const items=[];for(const f of files)items.push({name:f.name,text:await f.text()});await openTexts(items);}
+function stopWatch(){watchers=[];$('live').style.display='none';}
+function startWatch(){if(!watchers.length)return;$('live').style.display='inline';}
+setInterval(async()=>{ // live reload: re-read the files when they change on disk
+  if(!watchers.length||document.hidden)return;let changed=false;
+  for(const w of watchers){try{const f=await w.h.getFile();if(f.lastModified!=w.t){w.t=f.lastModified;changed=true;}}catch(e){}}
+  if(changed){const items=[];for(const w of watchers){const f=await w.h.getFile();items.push({name:f.name,text:await f.text()});}await openTexts(items,true);}
+},1000);
+
+async function openPicker(){
+  if(window.showOpenFilePicker){try{const hs=await showOpenFilePicker({multiple:true,types:[{description:'Mermaid',accept:{'text/plain':['.mmd','.mermaid','.md','.markdown','.txt']}}]});await readHandles(hs);}catch(e){if(e.name!='AbortError')toast(String(e));}}
+  else $('file').click();
+}
+$('file').onchange=e=>{readFiles([...e.target.files]);e.target.value='';};
+$('open').onclick=$('open2').onclick=openPicker;
+$('example').onclick=()=>{stopWatch();openTexts([{name:'就诊流程示例.mmd',text:EXAMPLE}]);};
+function showPaste(){$('paste').classList.add('on');$('pasteText').focus();}
+$('pasteBtn').onclick=$('paste2').onclick=showPaste;
+$('pasteCancel').onclick=()=>$('paste').classList.remove('on');
+$('pasteOk').onclick=()=>{const v=$('pasteText').value.trim();if(!v)return;$('paste').classList.remove('on');stopWatch();openTexts([{name:LANG=='zh'?'粘贴的图.mmd':'pasted.mmd',text:v}]);};
+$('pasteText').onkeydown=e=>{if(e.key=='Enter'&&(e.ctrlKey||e.metaKey))$('pasteOk').click();if(e.key=='Escape')$('pasteCancel').click();};
+
+// drag & drop (Chromium gives file handles, which enables live reload)
+let dragDepth=0;
+addEventListener('dragenter',e=>{if(e.dataTransfer.types.includes('Files')){dragDepth++;$('drop').classList.add('on');}});
+addEventListener('dragleave',()=>{if(--dragDepth<=0){dragDepth=0;$('drop').classList.remove('on');}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',async e=>{
+  e.preventDefault();dragDepth=0;$('drop').classList.remove('on');
+  const items=[...e.dataTransfer.items].filter(i=>i.kind=='file');
+  const hp=items.map(i=>i.getAsFileSystemHandle?i.getAsFileSystemHandle():null);
+  const files=[...e.dataTransfer.files];
+  if(hp.length&&hp.every(Boolean)){try{const hs=(await Promise.all(hp)).filter(h=>h&&h.kind=='file');if(hs.length){await readHandles(hs);return;}}catch(err){}}
+  readFiles(files);
+});
+
+// ---------------------------------------------------------------- pan & zoom
+function clamp(){const m=60;x=Math.min(st.clientWidth-m,Math.max(m-W*s,x));y=Math.min(st.clientHeight-m,Math.max(m-H*s,y));}
+function draw(){clamp();cv.style.transform='translate('+x+'px,'+y+'px) scale('+s+')';$('pct').textContent=Math.round(s*100)+'%';drawMini();}
+function fit(){s=Math.min(st.clientWidth/W,st.clientHeight/H)*0.94;x=(st.clientWidth-W*s)/2;y=(st.clientHeight-H*s)/2;draw();}
+function fitDefault(){s=Math.min(st.clientWidth*0.94/W,1);x=(st.clientWidth-W*s)/2;y=Math.max(16,(st.clientHeight-H*s)/2);draw();}
+function zoomAt(f,cx,cy){const n=Math.max(0.03,Math.min(20,s*f));x=cx-(cx-x)*n/s;y=cy-(cy-y)*n/s;s=n;draw();}
+const mid=()=>[st.clientWidth/2,st.clientHeight/2];
+st.addEventListener('wheel',e=>{e.preventDefault();const r=st.getBoundingClientRect();
+  if(e.ctrlKey||Math.abs(e.deltaY)>=40||e.deltaMode)zoomAt(Math.pow(1.0018,-e.deltaY*(e.deltaMode?30:1)),e.clientX-r.left,e.clientY-r.top); // mouse wheel / pinch
+  else{x-=e.deltaX;y-=e.deltaY;draw();} // touchpad two-finger scroll pans
+},{passive:false});
+let drag=null,miniDrag=false;
+st.addEventListener('pointerdown',e=>{if(e.button)return;drag={sx:e.clientX,sy:e.clientY,ox:x,oy:y,moved:false,t:e.target};st.setPointerCapture(e.pointerId);st.classList.add('drag');});
+st.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;if(drag.moved){x=drag.ox+dx;y=drag.oy+dy;draw();}});
+st.addEventListener('pointerup',()=>{if(drag&&!drag.moved)clickNode(drag.t);drag=null;st.classList.remove('drag');});
+st.addEventListener('dblclick',e=>{if(e.target.closest('g.node'))return;const r=st.getBoundingClientRect();zoomAt(2,e.clientX-r.left,e.clientY-r.top);});
+$('fit').onclick=fit;
+addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!docs.length)return;const k=e.key;
+  if(k=='0')fit();else if(k=='1')zoomAt(1/s,...mid());else if(k=='+'||k=='=')zoomAt(1.25,...mid());else if(k=='-')zoomAt(0.8,...mid());
+  else if(k=='Escape'||k=='Backspace')goBack();
+});
+addEventListener('resize',()=>{if(docs.length){layoutMini();draw();}});
+
+// ---------------------------------------------------------------- minimap
+function layoutMini(){mk=Math.min(MINI_W/W,MINI_H/H);mini.style.width=Math.max(30,W*mk)+'px';mini.style.height=Math.max(30,H*mk)+'px';miniSvg.style.transform='scale('+mk+')';}
+function drawMini(){
+  let l=Math.max(0,-x/s),t=Math.max(0,-y/s),r=Math.min(W,(st.clientWidth-x)/s),b=Math.min(H,(st.clientHeight-y)/s);
+  const all=l<=1&&t<=1&&r>=W-1&&b>=H-1;view.style.display=(r<=l||b<=t||all)?'none':'block';mini.style.visibility=all?'hidden':'visible';
+  Object.assign(view.style,{left:l*mk+'px',top:t*mk+'px',width:Math.max(6,(r-l)*mk)+'px',height:Math.max(6,(b-t)*mk)+'px'});
+}
+function miniJump(e){const r=mini.getBoundingClientRect();const px=Math.max(0,Math.min(W,(e.clientX-r.left)/mk)),py=Math.max(0,Math.min(H,(e.clientY-r.top)/mk));x=st.clientWidth/2-px*s;y=st.clientHeight/2-py*s;draw();}
+mini.addEventListener('pointerdown',e=>{e.preventDefault();miniDrag=true;mini.setPointerCapture(e.pointerId);miniJump(e);});
+mini.addEventListener('pointermove',e=>{if(miniDrag)miniJump(e);});
+mini.addEventListener('pointerup',()=>miniDrag=false);
+
+// ---------------------------------------------------------------- parse flowchart structure
+async function parse(src){
+  const d=await mermaid.mermaidAPI.getDiagramFromText(src);const db=d.db;
+  if(!db||!db.getSubGraphs||!db.getVertices||!db.getEdges)return{flow:false};
+  const vm=db.getVertices();const V=vm instanceof Map?vm:new Map(Object.entries(vm));
+  const E=db.getEdges(),SG=db.getSubGraphs(),S=new Map(SG.map(g=>[g.id,g])),parent=new Map();
+  for(const g of SG)for(const n of g.nodes)if(!parent.has(n))parent.set(n,g.id); // innermost subgraph wins
+  const lines=src.split(/\r?\n/),head=[];
+  const fm=src.match(/^\s*---\r?\n[\s\S]*?\r?\n---\s*(\r?\n|$)/);if(fm)head.push(fm[0].trim());
+  head.push(...lines.filter(l=>/^\s*%%\{.*\}%%\s*$/.test(l)));
+  const dirM=src.match(/^\s*(?:flowchart|graph)\s+(TB|TD|BT|LR|RL)\b/m);
+  return{flow:true,V,E,SG,S,parent,head,dir:dirM?dirM[1]:'TB',
+    classDefs:lines.filter(l=>/^\s*classDef\s/.test(l)).map(l=>l.trim()),
+    styles:lines.filter(l=>/^\s*style\s+\S+/.test(l)).map(l=>l.trim())};
+}
+const plain=t=>String(t??'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+const title=id=>{const g=info.S.get(id);if(g)return g.title||id;const v=info.V.get(id);return v?(v.text||id):id;};
+const depth=id=>{let d=0,p=info.parent.get(id);while(p){d++;p=info.parent.get(p);}return d;};
+function members(id,out=new Set()){out.add(id);const g=info.S.get(id);if(g)for(const n of g.nodes)members(n,out);return out;}
+
+// ---------------------------------------------------------------- build a sliced diagram
+const SHAPE={square:['[',']'],rect:['[',']'],round:['(',')'],stadium:['([','])'],subroutine:['[[',']]'],cylinder:['[(',')]'],circle:['((','))'],doublecircle:['(((',')))'],diamond:['{','}'],hexagon:['{{','}}'],odd:['>',']'],lean_right:['[/','/]'],lean_left:['[\\','\\]'],trapezoid:['[/','\\]'],inv_trapezoid:['[\\','/]'],ellipse:['(',')']};
+const ARROW={normal:{arrow_point:'-->',arrow_open:'---',arrow_cross:'--x',arrow_circle:'--o',double_arrow_point:'<-->',double_arrow_cross:'x--x',double_arrow_circle:'o--o'},
+  dotted:{arrow_point:'-.->',arrow_open:'-.-',arrow_cross:'-.-x',arrow_circle:'-.-o',double_arrow_point:'<-.->',double_arrow_cross:'x-.-x',double_arrow_circle:'o-.-o'},
+  thick:{arrow_point:'==>',arrow_open:'===',arrow_cross:'==x',arrow_circle:'==o',double_arrow_point:'<==>',double_arrow_cross:'x==x',double_arrow_circle:'o==o'}};
+function lbl(text,type){const t=String(text??'');return type=='markdown'?'"\`'+t.replace(/"/g,'#quot;')+'\`"':'"'+t.replace(/"/g,'#quot;')+'"';}
+function nodeLine(id,label){
+  const v=info.V.get(id),text=label!=null?label:(v?v.text:title(id)),ty=v&&v.type,L=lbl(text,v&&v.labelType);
+  if(ty&&!SHAPE[ty])return id+'@{ shape: '+ty+', label: '+L+' }';
+  const sh=SHAPE[ty]||SHAPE.square;return id+sh[0]+L+sh[1];
+}
+function edgeLine(e){
+  const a=e.stroke=='invisible'?'~~~':((ARROW[e.stroke]||ARROW.normal)[e.type]||'-->');
+  return e.start+' '+a+(e.text&&a!='~~~'?'|'+lbl(e.text,e.labelType)+'|':'')+' '+e.end;
+}
+function build(sel){
+  const I=info,inside=sel.kind=='sg'?members(sel.id):new Set([sel.id]);
+  const edges=I.E.filter(e=>inside.has(e.start)||inside.has(e.end));
+  const ext=new Set();for(const e of edges)for(const n of[e.start,e.end])if(!inside.has(n))ext.add(n);
+  const dir=sel.kind=='sg'?(I.S.get(sel.id).dir||I.dir):I.dir;
+  const out=[...I.head,'flowchart '+dir],used=new Set();
+  const emit=(id,ind)=>{const g=I.S.get(id);used.add(id);out.push(ind+'subgraph '+id+'['+lbl(g.title||id,g.labelType)+']');if(g.dir)out.push(ind+'  direction '+g.dir);
+    for(const n of g.nodes){if(I.S.has(n))emit(n,ind+'  ');else{used.add(n);out.push(ind+'  '+nodeLine(n));}}out.push(ind+'end');};
+  if(sel.kind=='sg')emit(sel.id,'  ');else{used.add(sel.id);out.push('  '+nodeLine(sel.id));}
+  // neighbors outside the slice, grouped by the subgraph they live in
+  const groups=new Map();for(const n of ext){const p=I.parent.get(n)||'';if(!groups.has(p))groups.set(p,[]);groups.get(p).push(n);}
+  let gi=0;for(const[p,ns]of groups){const gid='__fm_ext_'+(gi++);
+    out.push('  subgraph '+gid+'['+lbl((sel.kind=='sg'?T.outside+' · ':'')+(p?plain(title(p)):T.top))+']');
+    for(const n of ns)out.push('    '+(I.S.has(n)?n+'(['+lbl('▣ '+plain(title(n)))+'])':nodeLine(n)));
+    out.push('  end','  class '+gid+' __fmExtGroup');}
+  for(const e of edges)out.push('  '+edgeLine(e));
+  out.push(...I.classDefs.map(l=>'  '+l));
+  out.push('  classDef __fmExt fill:#f6f7f9,stroke:#9aa4af,stroke-dasharray:5 4,color:#57606a');
+  out.push('  classDef __fmExtGroup fill:#fcfcfd,stroke:#c9ced4,stroke-dasharray:6 4,color:#8b949e');
+  out.push('  classDef __fmFocus stroke:#d33,stroke-width:3px');
+  for(const n of used){const o=I.V.get(n)||I.S.get(n);const cl=(o&&o.classes)||[];if(cl.length)out.push('  class '+n+' '+cl.join(','));}
+  for(const l of I.styles){const id=l.split(/\s+/)[1];if(used.has(id))out.push('  '+l);}
+  if(ext.size)out.push('  class '+[...ext].join(',')+' __fmExt');
+  if(sel.kind=='node')out.push('  class '+sel.id+' __fmFocus');
+  return out.join('\n');
+}
+
+// ---------------------------------------------------------------- render
+function setUI(on){for(const id of['stage','mini','hint','fit','svg'])$(id).classList.toggle('hide',!on);$('empty').classList.toggle('hide',on);
+  docSel.classList.toggle('hide',!on||docs.length<2);viewSel.classList.toggle('hide',!on);$('back').classList.toggle('hide',!on);}
+async function show(sel,push,keepView){
+  const D=docs[di];if(!D)return;
+  if(sel.kind!='all'&&!(info&&info.flow))sel={kind:'all'};
+  if(push&&cur&&JSON.stringify(cur)!=JSON.stringify(sel))hist.push(cur);
+  cur=sel;$('back').disabled=!hist.length;toast('');
+  [...viewSel.querySelectorAll('option[data-focus]')].forEach(o=>o.remove());
+  if(sel.kind=='node'){const o=new Option('◎ '+T.focus+': '+plain(title(sel.id)),'__focus');o.dataset.focus=1;viewSel.add(o,1);}
+  viewSel.value=sel.kind=='sg'?sel.id:sel.kind=='node'?'__focus':'__all';
+  const src=sel.kind=='all'?D.src:build(sel);
+  try{
+    const {svg}=await mermaid.render('fm'+(++renderNo),src);
+    cv.innerHTML=svg;const el=cv.querySelector('svg');const vb=el.viewBox&&el.viewBox.baseVal;
+    W=vb&&vb.width?vb.width:el.getBBox().width;H=vb&&vb.height?vb.height:el.getBBox().height;
+    el.setAttribute('width',W);el.setAttribute('height',H);el.style.maxWidth='none';
+    miniSvg.innerHTML='';miniSvg.appendChild(el.cloneNode(true));
+    setUI(true);layoutMini();if(keepView)draw();else fitDefault();
+    document.title=D.name+(sel.kind=='all'?'':' · '+(sel.kind=='sg'?plain(title(sel.id)):T.focus+' '+plain(title(sel.id))))+' — fast-mermaid';
+    const h='v='+encodeURIComponent(sel.kind=='all'?'all':sel.kind+':'+sel.id)+(D.isExample?'&example':'');history.replaceState(null,'','#'+h);
+  }catch(err){
+    document.querySelectorAll('body>[id^="dms"],body>[id^="fm"]').forEach(n=>n.remove()); // mermaid leaves temp nodes on error
+    toast(T.renderErr+': '+(err.message||err)+(sel.kind!='all'?'\n\n'+T.genSrc+':\n'+src:''));
+    if(!cv.firstChild){setUI(true);}
+  }
+}
+function clickNode(target){
+  if(!info||!info.flow||!target||!target.closest)return;const g=target.closest('g.node');if(!g||!cv.contains(g))return;
+  const m=(g.id||'').match(/flowchart-(.+)-\d+$/);if(!m)return;const id=m[1];
+  if(!info.V.has(id)||(cur&&cur.kind=='node'&&cur.id==id))return;show({kind:'node',id},true);
+}
+function goBack(){if(!hist.length)return;show(hist.pop(),false);}
+$('back').onclick=goBack;
+viewSel.onchange=()=>{const v=viewSel.value;if(!v||v=='__focus')return;show(v=='__all'?{kind:'all'}:{kind:'sg',id:v},true);};
+docSel.onchange=()=>loadDoc(docSel.selectedIndex);
+
+async function loadDoc(i,sel,keepView){
+  di=i;const D=docs[i];if(!keepView)hist=[];info=null;
+  docSel.innerHTML='';docs.forEach(d=>docSel.add(new Option(d.name)));docSel.selectedIndex=i;
+  viewSel.innerHTML='';viewSel.add(new Option(T.whole,'__all'));
+  try{info=await parse(D.src);}catch(err){info={flow:false};toast(T.parseErr+': '+(err.message||err));setUI(true);return;}
+  if(info.flow&&info.SG.length){
+    const roots=info.SG.filter(g=>!info.parent.has(g.id)).reverse(),order=[];
+    const walk=g=>{order.push(g);for(const n of g.nodes)if(info.S.has(n))walk(info.S.get(n));};roots.forEach(walk);
+    for(const g of order){const leaf=[...members(g.id)].filter(n=>!info.S.has(n)).length;viewSel.add(new Option('\u2003'.repeat(depth(g.id))+plain(g.title||g.id)+'  ('+leaf+')',g.id));}
+  }
+  if(info.flow){const o=new Option(T.clickNode,'');o.disabled=true;viewSel.add(o);}
+  viewSel.disabled=!info.flow;
+  const ok=sel&&info.flow&&(sel.kind=='sg'?info.S.has(sel.id):sel.kind=='node'?info.V.has(sel.id):true);
+  if(!ok)hist=[];
+  await show(ok?sel:{kind:'all'},false,keepView&&ok);
+}
+$('svg').onclick=()=>{
+  const el=cv.querySelector('svg');if(!el)return;const c=el.cloneNode(true);c.setAttribute('xmlns','http://www.w3.org/2000/svg');
+  const blob=new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n'+c.outerHTML],{type:'image/svg+xml'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(document.title.split(' — ')[0]||'diagram').replace(/[\\/:*?"<>|]+/g,'_')+'.svg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
+// ---------------------------------------------------------------- startup
+addEventListener('hashchange',()=>location.reload()); // our own replaceState never fires this; only manual edits / pasted links do
+(async()=>{
+  const p=new URLSearchParams(location.hash.slice(1));const v=p.get('v');
+  let sel=null;if(v&&v!='all'){const k=v.indexOf(':');sel={kind:v.slice(0,k),id:v.slice(k+1)};}
+  if(p.has('example')){docs=blocksOf('就诊流程示例.mmd',EXAMPLE);docs[0].isExample=true;await loadDoc(0,sel);return;}
+  try{const saved=JSON.parse(localStorage.getItem('fast-mermaid')||'null');if(saved&&saved.length){docs=saved;await loadDoc(0,sel);return;}}catch(e){}
+  setUI(false);
+})();
+</script>
+</body>
+</html>
