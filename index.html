@@ -65,6 +65,7 @@ select:disabled{opacity:.5;cursor:default}
   <span class="sep"></span>
   <button id="open" data-t="open"></button>
   <button id="pasteBtn" data-t="paste"></button>
+  <button id="langBtn"></button>
 </div>
 <div id="stage" class="hide"><div id="canvas"></div></div>
 <div id="mini" class="hide"><div id="miniSvg"></div><div id="view"></div></div>
@@ -89,25 +90,34 @@ select:disabled{opacity:.5;cursor:default}
 <script>
 "use strict";
 // ---------------------------------------------------------------- i18n
-const LANG=(navigator.language||'en').toLowerCase().startsWith('zh')?'zh':'en';
-const T={
+let LANG='zh';try{if(localStorage.getItem('fast-mermaid-lang')=='en')LANG='en';}catch(e){} // Chinese by default; the toggle remembers the choice
+const TT={
  zh:{open:'打开',paste:'粘贴',example:'看示例',back:'← 返回',fit:'适配',svg:'下载 SVG',cancel:'取消',show:'显示',
   empty:'拖入 .mmd / .md / .mermaid 文件，或者粘贴 Mermaid 代码。大图可以按分组拆开看，单击节点只看它的上下游。',
   drop:'松开鼠标打开文件',whole:'整张图',focus:'聚焦',outside:'外部',top:'顶层',clickNode:'单击节点：只看它的上下游',
   hint:'滚轮缩放 · 拖动平移 · 单击节点看上下游 · Esc 返回 · 0 适配',live:'● 已关联文件，保存后自动刷新',
   noFlow:'这张图不是 flowchart，只能看整张图。',parseErr:'解析失败',renderErr:'渲染失败',genSrc:'生成的源码',noBlock:'没找到 Mermaid 代码。',
-  storage:'浏览器关闭后会记住上次打开的图（只存在本机）。'},
+  lang:'EN',langTitle:'Switch to English'},
  en:{open:'Open',paste:'Paste',example:'Example',back:'← Back',fit:'Fit',svg:'Download SVG',cancel:'Cancel',show:'Show',
   empty:'Drop a .mmd / .md / .mermaid file here, or paste Mermaid code. Split big diagrams by subgraph, click a node to see only its neighbors.',
   drop:'Drop to open',whole:'Whole diagram',focus:'Focus',outside:'Outside',top:'top level',clickNode:'Click a node: show only its neighbors',
   hint:'Scroll to zoom · drag to pan · click a node for its neighbors · Esc back · 0 fit',live:'● Watching file, saves reload automatically',
   noFlow:'Not a flowchart: only the whole diagram can be shown.',parseErr:'Parse error',renderErr:'Render error',genSrc:'Generated source',noBlock:'No Mermaid code found.',
-  storage:''}
-}[LANG];
-document.documentElement.lang=LANG=='zh'?'zh-CN':'en';
-document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T[e.dataset.t]);
+  lang:'中文',langTitle:'切换到中文'}
+};
+let T=TT[LANG];
 const $=id=>document.getElementById(id);
-$('emptyText').textContent=T.empty;$('drop').textContent=T.drop;$('hint').textContent=T.hint;$('live').textContent=T.live;
+function applyLang(){
+  document.documentElement.lang=LANG=='zh'?'zh-CN':'en';
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T[e.dataset.t]);
+  $('emptyText').textContent=T.empty;$('drop').textContent=T.drop;$('hint').textContent=T.hint;$('live').textContent=T.live;
+  $('langBtn').textContent=T.lang;$('langBtn').title=T.langTitle;
+}
+applyLang();
+$('langBtn').onclick=()=>{
+  LANG=LANG=='zh'?'en':'zh';T=TT[LANG];try{localStorage.setItem('fast-mermaid-lang',LANG);}catch(e){}
+  applyLang();if(docs.length)loadDoc(di,cur,true); // re-render in place so slice labels switch language too
+};
 
 const EXAMPLE="flowchart LR\n  P([患者到院]) --> Q{提前预约了吗?}\n  Q -->|约了| SIGN[自助机签到]\n  Q -->|没约| REG\n\n  subgraph Front[\"挂号服务台\"]\n    direction LR\n    REG[人工挂号]\n    CARD[办就诊卡]\n  end\n  REG --> CARD\n  CARD --> SIGN\n\n  subgraph Clinic[\"门诊\"]\n    subgraph Triage[\"分诊台\"]\n      TRI[量体温 / 问症状]\n      FEVER{发热?}\n    end\n    subgraph Room[\"诊室\"]\n      DOC[医生问诊]\n      DX{要做检查吗?}\n      RX[开处方]\n    end\n  end\n  SIGN --> TRI\n  TRI --> FEVER\n  FEVER -->|是| FC[[转发热门诊]]\n  FEVER -->|否| DOC\n  DOC --> DX\n  DX -->|不用| RX\n  DX -->|要| PAY1\n\n  subgraph Cashier[\"收费处\"]\n    PAY1[缴检查费]\n    PAY2[缴药费]\n    INS{用医保?}\n    MI[医保结算]\n    SELF[自费支付]\n  end\n  RX --> PAY2\n  PAY2 --> INS\n  INS -->|是| MI\n  INS -->|否| SELF\n\n  subgraph Exam[\"检查科室\"]\n    direction LR\n    LAB[抽血化验]\n    IMG[拍片 / B 超]\n    RPT[出报告]\n  end\n  PAY1 --> LAB\n  PAY1 --> IMG\n  LAB --> RPT\n  IMG --> RPT\n  RPT -.->|报告回传| DOC\n\n  subgraph Pharmacy[\"药房\"]\n    MED[配药]\n    CHK[药师核对]\n    OUT([取药离院])\n  end\n  MI --> MED\n  SELF --> MED\n  MED --> CHK\n  CHK --> OUT\n\n  subgraph Follow[\"随访\"]\n    direction LR\n    SMS[短信提醒复诊]\n    TEL[护士电话回访]\n  end\n  OUT -.-> SMS\n  OUT -.-> TEL\n  TEL -.->|病情加重| P\n\n  classDef endpoint fill:#fff4e5,stroke:#e8a23a\n  classDef decision fill:#eef6ff,stroke:#4a8fd8\n  class P,OUT,FC endpoint\n  class Q,FEVER,DX,INS decision\n";
 mermaid.initialize({startOnLoad:false,securityLevel:'strict',maxTextSize:1e6,maxEdges:1e4,flowchart:{useMaxWidth:false}});
